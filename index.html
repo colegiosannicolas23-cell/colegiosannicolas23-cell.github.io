@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campus San Nicolás</title>
+<script src="https://accounts.google.com/gsi/client" async onload="iniciar()"></script>
+<style>
+:root{color-scheme:light dark;--f:light-dark(#f3f6fa,#101a2b);--c:light-dark(#fff,#18263d);--t:light-dark(#17243a,#e8eef8);--a:#1d4e89}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--f);color:var(--t)}
+header{background:var(--a);color:#fff;padding:24px 16px;border-bottom:6px solid #e8b931}
+header h1,header p{max-width:720px;margin:auto}
+main{max-width:720px;margin:auto;padding:16px}
+article,form{background:var(--c);border-radius:8px;padding:14px;margin-bottom:12px}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:4px 0;padding:9px}
+button{background:var(--a);color:#fff;border:0;border-radius:6px}
+</style></head><body>
+<header><h1>Campus San Nicolás</h1><p id="quien">Ingresá con tu cuenta de Google</p></header>
+<main><div id="login"></div><p id="estado" role="status"></p><div id="app"></div></main>
+<script>
+const CLIENT_ID='PEGAR_CLIENT_ID.apps.googleusercontent.com';
+const API='PEGAR_URL_DE_APPS_SCRIPT';
+let token, D;
+const $=id=>document.getElementById(id);
+const x=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function iniciar(){
+  google.accounts.id.initialize({client_id:CLIENT_ID,callback:r=>{token=r.credential;pedir({accion:'ver'})}});
+  google.accounts.id.renderButton($('login'),{theme:'outline',size:'large'});
+}
+async function pedir(p){
+  $('estado').textContent='Cargando…';
+  try{
+    const r=await (await fetch(API,{method:'POST',body:JSON.stringify({...p,token})})).json();
+    if(r.error) return $('estado').textContent=r.error;
+    D=r; $('estado').textContent=p.accion==='ver'?'':'Guardado'; $('login').hidden=true; dibujar();
+  }catch(e){$('estado').textContent='No se pudo conectar. Probá de nuevo.'}
+}
+const opciones=(l,v,t)=>l.map(o=>`<option value="${x(v(o))}">${x(t(o))}</option>`).join('');
+function dibujar(){
+  const profe=D.yo.rol==='profesor';
+  $('quien').textContent=D.yo.nombre+', '+D.yo.rol;
+  let h='<h2>Avisos</h2>'+(D.avisos.map(a=>`<article><b>${x(a.fecha)}</b> ${x(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
+  h+='<h2>Actividades</h2>'+(D.actividades.map(a=>{
+    const n=D.notas.filter(n=>n.actividad_id===a.id).map(n=>{
+      const al=D.alumnos.find(y=>y.email===n.email.toLowerCase());
+      return `<div><b>${profe?x(al?.nombre||n.email):'Tu nota'}: ${x(n.nota)}</b> ${x(n.comentario)}</div>`}).join('');
+    return `<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<p>${x(a.detalle)}</p>Entrega: ${x(a.entrega)}${n}</article>`;
+  }).join('')||'<p>Todavía no hay actividades.</p>');
+  if(profe) h+=`<h2>Nueva actividad</h2><form id="fa">
+<select name="curso">${opciones(D.yo.cursos,c=>c,c=>c)}</select>
+<input name="materia" placeholder="Materia" required><input name="titulo" placeholder="Título" required>
+<textarea name="detalle" placeholder="Consigna o link de Drive"></textarea>
+<label>Fecha de entrega<input name="entrega" type="date" required></label><button>Publicar actividad</button></form>
+<h2>Cargar nota</h2><form id="fn">
+<select name="id">${opciones(D.actividades,a=>a.id,a=>a.curso+' '+a.titulo)}</select>
+<select name="email">${opciones(D.alumnos,a=>a.email,a=>a.curso+' '+a.nombre)}</select>
+<input name="nota" placeholder="Nota" required><input name="comentario" placeholder="Comentario"><button>Guardar nota</button></form>`;
+  $('app').innerHTML=h;
+  for(const [id,accion] of [['fa','actividad'],['fn','nota']]) if($(id)) $(id).onsubmit=e=>{
+    e.preventDefault(); e.submitter.disabled=true;
+    pedir({accion,...Object.fromEntries(new FormData(e.target))}).finally(()=>e.submitter.disabled=false);
+  };
+}
+</script></body></html>
