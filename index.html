@@ -37,9 +37,9 @@ async function pedir(p){
       return $('estado').textContent='';
     }
     if(r.boletin){$('ver').innerHTML='<h3>'+x(r.de)+'</h3>'+bol(r.boletin); return $('estado').textContent=''}
-    D=r; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':(r.mensaje||'Guardado');
+    D={lista:[],usuarios:[],pendientes:[],alumnos:[],...r}; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':(r.mensaje||'Guardado');
     $('login').hidden=true; $('alta').hidden=true; $('login').reset(); dibujar();
-  }catch(e){$('estado').textContent='No se pudo conectar. Probá de nuevo.'}
+  }catch(e){console.error(e); $('estado').textContent='No se pudo mostrar el campus. Detalle: '+e.message}
 }
 const op=(l,v,t)=>l.map(o=>`<option value="${x(v(o))}">${x(t(o))}</option>`).join('');
 const nom=u=>D.alumnos.find(a=>a.usuario===low(u))?.nombre||u;
