@@ -1,18 +1,24 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Campus San Nicolás</title>
+<link rel="icon" href="logo.png">
 <style>
-:root{color-scheme:light dark;--f:light-dark(#f3f6fa,#101a2b);--c:light-dark(#fff,#18263d);--t:light-dark(#17243a,#e8eef8);--a:#1d4e89}
+:root{color-scheme:light dark;--f:light-dark(#f8f2fb,#121018);--c:light-dark(#fff,#1e1a28);--t:light-dark(#1b1424,#f1ecf7);--v:#cb6ce6;--b:#38b6ff;--y:#ffbd59}
 body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--f);color:var(--t)}
-header{background:var(--a);color:#fff;padding:24px 16px;border-bottom:6px solid #e8b931}
-header h1,header p{max-width:720px;margin:auto}
+header{background:#000;color:#fff;text-align:center;padding:16px;border-bottom:8px solid;border-image:linear-gradient(90deg,var(--v) 50%,var(--b) 50%) 1}
+header img{height:120px;background:#fff;border-radius:16px;padding:8px}
+header h1{margin:8px 0 0;color:var(--b)}header h1 span{color:var(--v)}header p{margin:0}
 main{max-width:720px;margin:auto;padding:16px}
-article,form{background:var(--c);border-radius:8px;padding:14px;margin-bottom:12px}
-input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:4px 0;padding:9px}
-button{background:var(--a);color:#fff;border:0;border-radius:6px}
+h2{border-left:6px solid var(--v);padding-left:10px}
+article,form,details{background:var(--c);border-radius:12px;padding:14px;margin-bottom:12px;border-top:3px solid var(--b)}
+summary{cursor:pointer;font-weight:700}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:4px 0;padding:9px;border-radius:8px;border:1px solid var(--v)}
+button{background:linear-gradient(90deg,var(--v),var(--b));color:#000;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+#estado{font-weight:700;border-left:4px solid var(--y);padding-left:8px}#estado:empty{display:none}
 </style></head><body>
-<header><h1><img src="logo.png" alt="" height="48" onerror="this.remove()"> Campus San Nicolás</h1><p id="quien">Ingresá con tu usuario</p></header>
-<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><p id="estado" role="status"></p><div id="app"></div></main>
+<header><img src="logo.png" alt="Escudo del Colegio San Nicolás"><h1><span>Colegio</span> San Nicolás</h1><p id="quien">Ingresá con tu usuario</p></header>
+<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><details id="alta"><summary>Crear mi cuenta</summary><form data-a="registro"><input name="nombre" placeholder="Nombre y apellido" required><input name="curso" placeholder="Curso (ej. 3A)" required><input name="usuario" placeholder="Elegí un usuario (ej. ana.perez)" required><input name="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required><button>Crear cuenta</button></form></details><p id="estado" role="status"></p><div id="app"></div></main>
 <script>
 const API='https://script.google.com/macros/s/AKfycbzr9v2YvWfc-azD9xZzUTIq4C7Gm4TfcOe-NSvEg_1m8BGc2c0qcy57NHJJvpkpHtQz/exec';
 let token, D;
@@ -24,8 +30,14 @@ async function pedir(p){
   try{
     const r=await (await fetch(API,{method:'POST',body:JSON.stringify({token,...p})})).json();
     if(r.error) return $('estado').textContent=r.error;
+    if(r.aviso){document.querySelector('#alta form').reset(); return $('estado').textContent=r.aviso}
+    if(r.base64){
+      const l=document.createElement('a');
+      l.href='data:application/octet-stream;base64,'+r.base64; l.download=r.nombre; l.click();
+      return $('estado').textContent='';
+    }
     D=r; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':'Guardado';
-    $('login').hidden=true; $('login').reset(); dibujar();
+    $('login').hidden=true; $('alta').hidden=true; $('login').reset(); dibujar();
   }catch(e){$('estado').textContent='No se pudo conectar. Probá de nuevo.'}
 }
 const op=(l,v,t)=>l.map(o=>`<option value="${x(v(o))}">${x(t(o))}</option>`).join('');
@@ -33,20 +45,22 @@ const nom=u=>D.alumnos.find(a=>a.usuario===low(u))?.nombre||u;
 const form=(accion,titulo,campos,boton)=>`<h2>${titulo}</h2><form data-a="${accion}">${campos}<button>${boton}</button></form>`;
 const inp=(n,t,extra='required')=>`<input name="${n}" placeholder="${t}" ${extra}>`;
 function dibujar(){
-  const profe=D.yo.rol==='profesor';
+  const profe=D.yo.rol==='profesor', admin=D.yo.rol==='admin';
   $('quien').textContent=D.yo.nombre+', '+D.yo.rol;
   let h='<button id="salir">Salir</button><h2>Avisos</h2>'+(D.avisos.map(a=>`<article><b>${x(a.fecha)}</b> ${x(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
-  h+='<h2>Actividades</h2>'+(D.actividades.map(a=>{
+  if(profe||admin) h+=form('aviso','Publicar aviso',`<select name="curso">${op(admin?['todos',...new Set(D.avisos.map(a=>a.curso).filter(c=>c!=='todos'))]:D.yo.cursos,c=>c,c=>c)}</select>${admin?'<input name="otro" placeholder="Otro curso (opcional, ej. 3A)">':''}<textarea name="texto" placeholder="Aviso" required></textarea>`,'Publicar');
+  if(admin) h+='<h2>Cuentas pendientes</h2>'+(D.pendientes.map(p=>`<form data-a="aprobar"><b>${x(p.nombre)}</b> (${x(p.usuario)})<input type="hidden" name="usuario" value="${x(p.usuario)}"><input name="curso" value="${x(p.curso)}" required><select name="rol"><option value="alumno">Alumno</option><option value="profesor">Profesor</option></select><button>Aprobar</button><button name="no" value="1">Rechazar</button></form>`).join('')||'<p>No hay cuentas pendientes.</p>');
+  if(!admin) h+='<h2>Actividades</h2>'+(D.actividades.map(a=>{
     const notas=D.notas.filter(n=>n.actividad_id===a.id).map(n=>`<div><b>${profe?x(nom(n.usuario)):'Tu nota'}: ${x(n.nota)}</b> ${x(n.comentario)}</div>`).join('');
-    const ent=D.entregas.filter(e=>e.actividad_id===a.id).map(e=>`<div>${x(profe?nom(e.usuario):'Entregaste')} (${x(e.fecha)}): ${x(e.texto)}</div>`).join('');
+    const ent=D.entregas.filter(e=>e.actividad_id===a.id).map(e=>`<div>${x(profe?nom(e.usuario):'Entregaste')} (${x(e.fecha)}): ${x(e.texto)} ${e.archivo?`<button data-id="${x(a.id)}" data-al="${x(low(e.usuario))}">Descargar ${x(e.archivo)}</button>`:''}</div>`).join('');
     return `<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<p>${x(a.detalle)}</p>Entrega: ${x(a.entrega)}${ent}${notas}</article>`+
-      (profe?'':`<form data-a="entrega"><input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Tu respuesta o link de Drive" required></textarea><button>Entregar trabajo</button></form>`);
+      (profe?'':`<form data-a="entrega"><input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Tu respuesta (opcional si adjuntás)"></textarea><label>Archivo (PDF, Word o foto, hasta 5 MB)<input type="file" name="archivo" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"></label><button>Entregar trabajo</button></form>`);
   }).join('')||'<p>Todavía no hay actividades.</p>');
-  h+='<h2>Boletín</h2>'+(D.boletin.map(b=>`<article>${profe?x(nom(b.usuario))+', ':''}<b>${x(b.materia)}</b><br>1º: ${x(b.t1)} | 2º: ${x(b.t2)} | 3º: ${x(b.t3)}</article>`).join('')||'<p>Sin notas de boletín.</p>');
-  if(!profe){
+  if(!admin) h+='<h2>Boletín</h2>'+(D.boletin.map(b=>`<article>${profe?x(nom(b.usuario))+', ':''}<b>${x(b.materia)}</b><br>1º: ${x(b.t1)} | 2º: ${x(b.t2)} | 3º: ${x(b.t3)}</article>`).join('')||'<p>Sin notas de boletín.</p>');
+  if(!profe&&!admin){
     const n=e=>D.asistencia.filter(a=>a.estado===e).length;
     h+=`<h2>Asistencia</h2><article>Presente: ${n('Presente')} | Ausente: ${n('Ausente')} | Tarde: ${n('Tarde')}</article>`;
-  }else{
+  }else if(profe){
     const al=`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre)}</select>`;
     h+=form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<textarea name="detalle" placeholder="Consigna o link"></textarea><label>Fecha de entrega<input name="entrega" type="date" required></label>`,'Publicar actividad');
     h+=form('nota','Cargar nota',`<select name="id">${op(D.actividades,a=>a.id,a=>a.curso+' '+a.titulo)}</select>${al}${inp('nota','Nota')}${inp('comentario','Comentario','')}`,'Guardar nota');
@@ -56,11 +70,22 @@ function dibujar(){
   h+=form('clave','Cambiar mi contraseña',inp('actual','Contraseña actual','type="password" required')+inp('nueva','Nueva (mínimo 8)','type="password" minlength="8" required'),'Cambiar contraseña');
   $('app').innerHTML=h;
   $('salir').onclick=()=>location.reload();
+  document.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>pedir({accion:'archivo',id:b.dataset.id,alumno:b.dataset.al}));
 }
 document.addEventListener('submit',async e=>{
   e.preventDefault();
-  const b=e.target.querySelector('button'); b.disabled=true;
-  await pedir({accion:e.target.dataset.a||'ingresar',...Object.fromEntries(new FormData(e.target))});
+  const f=e.target, b=e.submitter||f.querySelector('button');
+  const p={accion:f.dataset.a||'ingresar',...Object.fromEntries(new FormData(f))};
+  if(b.name==='no'){p.accion='rechazar'}
+  if(p.otro) p.curso=p.otro.trim().toUpperCase();
+  const a=p.archivo; delete p.archivo;
+  if(a&&a.size){
+    if(a.size>5*1024*1024) return $('estado').textContent='El archivo supera los 5 MB.';
+    p.nombre=a.name;
+    p.base64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(a)});
+  }
+  b.disabled=true;
+  await pedir(p);
   b.disabled=false;
 });
 </script></body></html>
