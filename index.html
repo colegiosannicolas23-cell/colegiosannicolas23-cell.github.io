@@ -36,6 +36,7 @@ async function pedir(p){
       l.href='data:application/octet-stream;base64,'+r.base64; l.download=r.nombre; l.click();
       return $('estado').textContent='';
     }
+    if(r.boletin){$('ver').innerHTML='<h3>'+x(r.de)+'</h3>'+bol(r.boletin); return $('estado').textContent=''}
     D=r; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':(r.mensaje||'Guardado');
     $('login').hidden=true; $('alta').hidden=true; $('login').reset(); dibujar();
   }catch(e){$('estado').textContent='No se pudo conectar. Probá de nuevo.'}
@@ -44,9 +45,10 @@ const op=(l,v,t)=>l.map(o=>`<option value="${x(v(o))}">${x(t(o))}</option>`).joi
 const nom=u=>D.alumnos.find(a=>a.usuario===low(u))?.nombre||u;
 const form=(accion,titulo,campos,boton)=>`<h2>${titulo}</h2><form data-a="${accion}">${campos}<button>${boton}</button></form>`;
 const inp=(n,t,extra='required')=>`<input name="${n}" placeholder="${t}" ${extra}>`;
+const bol=p=>(p.materias.map(m=>`<article><b>${x(m.materia)}</b><br>1º cuat.: ${x(m.n1)} (prom. ${x(m.p1)})<br>2º cuat.: ${x(m.n2)} (prom. ${x(m.p2)})<br><b>Final: ${x(m.final)} ${x(m.condicion)}</b></article>`).join('')||'<p>No hay notas asignadas.</p>')+(p.asistencia?`<article><b>Asistencia</b><br>1º cuat.: ${x(p.asistencia[0])} presentes, ${x(p.asistencia[1])} faltas<br>2º cuat.: ${x(p.asistencia[2])} presentes, ${x(p.asistencia[3])} faltas</article>`:'');
 function dibujar(){
   const profe=D.yo.rol==='profesor', admin=D.yo.rol==='admin';
-  $('quien').textContent=D.yo.nombre+', '+D.yo.rol;
+  $('quien').textContent=D.yo.nombre+', '+(admin?'dirección':D.yo.rol);
   let h='<button id="salir">Salir</button><h2>Avisos</h2>'+(D.avisos.map(a=>`<article><b>${x(a.fecha)}</b> ${x(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
   if(profe||admin) h+=form('aviso','Publicar aviso',`<select name="curso">${op(admin?['todos',...new Set(D.avisos.map(a=>a.curso).filter(c=>c!=='todos'))]:D.yo.cursos,c=>c,c=>c)}</select>${admin?'<input name="otro" placeholder="Otro curso (opcional, ej. 3A)">':''}<textarea name="texto" placeholder="Aviso" required></textarea>`,'Publicar');
   if(admin) h+='<h2>Cuentas pendientes</h2>'+(D.pendientes.map(p=>`<form data-a="aprobar"><b>${x(p.nombre)}</b> (${x(p.usuario)}), pide ser ${x(p.solicita||'alumno')}<input type="hidden" name="usuario" value="${x(p.usuario)}"><input name="curso" value="${x(p.curso)}" required><select name="rol"><option value="alumno">Alumno</option><option value="profesor" ${p.solicita==='profesor'?'selected':''}>Profesor</option></select><button>Aprobar</button><button name="no" value="1">Rechazar</button></form>`).join('')||'<p>No hay cuentas pendientes.</p>');
@@ -56,18 +58,23 @@ function dibujar(){
     return `<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<p>${x(a.detalle)}</p>Entrega: ${x(a.entrega)}${ent}${notas}</article>`+
       (profe?'':`<form data-a="entrega"><input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Tu respuesta (opcional si adjuntás)"></textarea><label>Archivo (PDF, Word o foto, hasta 5 MB)<input type="file" name="archivo" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"></label><button>Entregar trabajo</button></form>`);
   }).join('')||'<p>Todavía no hay actividades.</p>');
-  if(!admin) h+='<h2>Boletín</h2>'+(D.boletin.map(b=>`<article>${profe?x(nom(b.usuario))+', ':''}<b>${x(b.materia)}</b><br>1º: ${x(b.t1)} | 2º: ${x(b.t2)} | 3º: ${x(b.t3)}</article>`).join('')||'<p>Sin notas de boletín.</p>');
-  if(!profe&&!admin){
+  if(!admin&&!D.planilla) h+='<h2>Boletín</h2>'+(D.boletin.map(b=>`<article>${profe?x(nom(b.usuario))+', ':''}<b>${x(b.materia)}</b><br>1º: ${x(b.t1)} | 2º: ${x(b.t2)} | 3º: ${x(b.t3)}</article>`).join('')||'<p>Sin notas de boletín.</p>');
+  if(!profe&&!admin&&!D.planilla){
     const n=e=>D.asistencia.filter(a=>a.estado===e).length;
     h+=`<h2>Asistencia</h2><article>Presente: ${n('Presente')} | Ausente: ${n('Ausente')} | Tarde: ${n('Tarde')}</article>`;
   }else if(profe){
     const al=`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre)}</select>`;
     h+=form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<textarea name="detalle" placeholder="Consigna o link"></textarea><label>Fecha de entrega<input name="entrega" type="date" required></label>`,'Publicar actividad');
     h+=form('nota','Cargar nota',`<select name="id">${op(D.actividades,a=>a.id,a=>a.curso+' '+a.titulo)}</select>${al}${inp('nota','Nota')}${inp('comentario','Comentario','')}`,'Guardar nota');
-    h+=form('asistencia','Tomar asistencia','<label>Día<input name="dia" type="date" required></label>'+D.alumnos.map(a=>`<label>${x(a.curso+' '+a.nombre)}<select name="e_${x(a.usuario)}"><option value="">Sin marcar</option><option>Presente</option><option>Ausente</option><option>Tarde</option></select></label>`).join(''),'Guardar asistencia');
-    h+=form('boletin','Cargar boletín',`${al}${inp('materia','Materia')}<select name="trimestre"><option value="t1">1º trimestre</option><option value="t2">2º trimestre</option><option value="t3">3º trimestre</option></select>${inp('nota','Nota')}`,'Guardar en boletín');
   }
   h+=form('clave','Cambiar mi contraseña',inp('actual','Contraseña actual','type="password" required')+inp('nueva','Nueva (mínimo 8)','type="password" minlength="8" required'),'Cambiar contraseña');
+  if(D.planilla) h+='<h2>Mi boletín</h2>'+bol(D.planilla);
+  if(profe||admin){
+    const al=`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre+(a.planilla?' ✓':' (sin asignar)'))}</select>`;
+    h+=form('verboletin','Ver boletines',`<select name="destino" required><option value="">Elegí el alumno</option>${op(D.lista,n=>n,n=>n.replace('|',': '))}</select>`,'Ver')+'<div id="ver"></div>';
+    h+=form('vincular','Asignar boletín',al+`<select name="destino" required><option value="">Elegí el nombre en la planilla</option>${op(D.lista,n=>n,n=>n.replace('|',': '))}</select>`,'Asignar');
+  }
+  if(admin) h+=form('editar','Administrar usuarios',`<select name="usuario">${op(D.usuarios,a=>a.usuario,a=>a.nombre+', '+a.rol+', '+a.curso)}</select><select name="rol" required><option value="">Elegí el rol</option><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="rechazado">Bloquear</option></select>${inp('curso','Curso o cursos (ej. 2C, 6TOC)')}`,'Guardar cambios');
   $('app').innerHTML=h;
   $('salir').onclick=()=>location.reload();
   document.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>pedir({accion:'archivo',id:b.dataset.id,alumno:b.dataset.al}));
