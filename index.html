@@ -16,9 +16,14 @@ input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;margi
 button{background:linear-gradient(90deg,var(--v),var(--b));color:#000;border:0;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}
 #estado{font-weight:700;border-left:4px solid var(--y);padding-left:8px}#estado:empty{display:none}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button{width:auto}nav button:not(.on),.sec{background:none;color:inherit;border:1px solid var(--v)}
+.barra button,.sec{width:auto;margin-right:4px}.ojo{display:block;font-size:14px}.ojo input{width:auto}
+#imprimir{display:none}table{width:100%;border-collapse:collapse}td,th{border:1px solid #888;padding:5px;text-align:center;font-size:13px}
+@media print{:root{color-scheme:light}body>*{display:none}body>#imprimir{display:block;color:#000;background:#fff}}
 </style></head><body>
 <header><img src="logo.png" alt="Escudo del Colegio San Nicolás"><h1><span>Colegio</span> San Nicolás</h1><p id="quien">Ingresá con tu usuario</p></header>
-<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><details id="alta"><summary>Crear mi cuenta</summary><form data-a="registro"><input name="nombre" placeholder="Nombre y apellido" required><select name="tipo" required><option value="">¿Sos alumno o profesor?</option><option value="alumno">Soy alumno</option><option value="profesor">Soy profesor</option></select><input name="curso" placeholder="Curso (ej. 3A; profesores: 3A, 4B)" required><input name="email" type="email" placeholder="Tu correo electrónico" required><input name="usuario" placeholder="Elegí un usuario (ej. ana.perez)" required><input name="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required><button>Crear cuenta</button></form></details><p id="estado" role="status"></p><div id="app"></div></main>
+<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><details id="rec"><summary>Olvidé mi contraseña</summary><form data-a="olvide"><input name="usuario" placeholder="Tu usuario" required><button>Enviarme un código</button></form><form data-a="restablecer"><input name="usuario" placeholder="Tu usuario" required><input name="codigo" placeholder="Código recibido por correo" required><input name="nueva" type="password" placeholder="Contraseña nueva (mínimo 8)" minlength="8" required><button>Cambiar contraseña</button></form></details><details id="alta"><summary>Crear mi cuenta</summary><form data-a="registro"><input name="nombre" placeholder="Nombre y apellido" required><select name="tipo" required><option value="">¿Sos alumno o profesor?</option><option value="alumno">Soy alumno</option><option value="profesor">Soy profesor</option></select><input name="curso" placeholder="Curso (ej. 3A; profesores: 3A, 4B)" required><input name="email" type="email" placeholder="Tu correo electrónico" required><input name="usuario" placeholder="Elegí un usuario (ej. ana.perez)" required><input name="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required><button>Crear cuenta</button></form></details><p id="estado" role="status"></p><div id="app"></div></main>
+<div id="imprimir"></div>
 <script>
 const API='https://script.google.com/macros/s/AKfycbzr9v2YvWfc-azD9xZzUTIq4C7Gm4TfcOe-NSvEg_1m8BGc2c0qcy57NHJJvpkpHtQz/exec';
 let token, D;
@@ -29,70 +34,102 @@ async function pedir(p){
   $('estado').textContent='Cargando…';
   try{
     const r=await (await fetch(API,{method:'POST',body:JSON.stringify({token,...p})})).json();
-    if(r.error) return $('estado').textContent=r.error;
-    if(r.aviso){document.querySelector('#alta form').reset(); return $('estado').textContent=r.aviso}
+    if(r.error){ if(r.error.startsWith('Tu sesión')){try{sessionStorage.removeItem('t')}catch(e){}} return $('estado').textContent=r.error}
+    if(r.aviso){document.querySelectorAll('#alta form,#rec form').forEach(f=>f.reset()); return $('estado').textContent=r.aviso}
     if(r.base64){
       const l=document.createElement('a');
       l.href='data:application/octet-stream;base64,'+r.base64; l.download=r.nombre; l.click();
       return $('estado').textContent='';
     }
-    if('de' in r){$('ver').innerHTML='<h3>'+x(r.de)+'</h3>'+bol(r.boletin||{materias:[]}); return $('estado').textContent=''}
+    if('de' in r){$('ver').innerHTML='<h3>'+x(r.de)+'</h3>'+bol(r.boletin||{materias:[]},r.de); activarPdf(); return $('estado').textContent=''}
     D={lista:[],usuarios:[],pendientes:[],alumnos:[],...r}; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':(r.mensaje||'Guardado');
-    $('login').hidden=true; $('alta').hidden=true; $('login').reset(); dibujar();
+    $('login').hidden=true; $('alta').hidden=true; $('rec').hidden=true; try{sessionStorage.setItem('t',token)}catch(e){} $('login').reset(); dibujar();
   }catch(e){console.error(e); $('estado').textContent='No se pudo mostrar el campus. Detalle: '+e.message}
 }
 const op=(l,v,t)=>l.map(o=>`<option value="${x(v(o))}">${x(t(o))}</option>`).join('');
 const nom=u=>D.alumnos.find(a=>a.usuario===low(u))?.nombre||u;
-const form=(accion,titulo,campos,boton)=>`<h2>${titulo}</h2><form data-a="${accion}">${campos}<button>${boton}</button></form>`;
+const form=(accion,titulo,campos,boton)=>`<details><summary>${titulo}</summary><form data-a="${accion}">${campos}<button>${boton}</button></form></details>`;
 const inp=(n,t,extra='required')=>`<input name="${n}" placeholder="${t}" ${extra}>`;
-const bol=p=>(p.materias.map(m=>`<article><b>${x(m.materia)}</b><br>1º cuat.: ${x(m.n1)} (prom. ${x(m.p1)})<br>2º cuat.: ${x(m.n2)} (prom. ${x(m.p2)})<br><b>Final: ${x(m.final)} ${x(m.condicion)}</b></article>`).join('')||'<p>No hay notas asignadas.</p>')+(p.asistencia?`<article><b>Asistencia</b><br>1º cuat.: ${x(p.asistencia[0])} presentes, ${x(p.asistencia[1])} faltas<br>2º cuat.: ${x(p.asistencia[2])} presentes, ${x(p.asistencia[3])} faltas</article>`:'');
+const rico=t=>x(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/^# (.+)$/gm,'<big><big><b>$1</b></big></big>').replace(/^- (.+)$/gm,'• $1').replace(/\n/g,'<br>');
+let tab='Inicio', informe;
+try{tab=sessionStorage.getItem('tab')||tab}catch(e){}
+function bol(p,quien){
+  if(!p.materias.length) return '<p>No hay notas asignadas.</p>';
+  const a=p.asistencia;
+  informe=`<h2>Colegio San Nicolás. Boletín</h2><p>Alumno: <b>${x(quien)}</b></p><table><tr><th>Materia</th><th>Notas 1º cuat.</th><th>Prom.</th><th>Notas 2º cuat.</th><th>Prom.</th><th>Final</th><th>Condición</th></tr>${p.materias.map(m=>`<tr>${[m.materia,m.n1,m.p1,m.n2,m.p2,m.final,m.condicion].map(v=>`<td>${x(v)}</td>`).join('')}</tr>`).join('')}</table>`+(a?`<p>Asistencia 1º cuat.: ${x(a[0])} presentes, ${x(a[1])} faltas. 2º cuat.: ${x(a[2])} presentes, ${x(a[3])} faltas.</p>`:'');
+  return `<article style="overflow-x:auto">${informe}<button id="pdf">Descargar PDF</button></article>`;
+}
+const activarPdf=()=>{ if($('pdf')) $('pdf').onclick=()=>{$('imprimir').innerHTML=informe; window.print()} };
+const bajar=(id,extra,n)=>`<button type="button" class="sec" data-id="${x(id)}" ${extra}>📎 ${x(n)}</button>`;
+function tarjeta(a,profe){
+  const nota=u=>D.notas.find(n=>n.actividad_id===a.id&&low(n.usuario)===low(u));
+  const entregas=D.entregas.filter(e=>e.actividad_id===a.id);
+  let h=`<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<br><small>Entrega: ${x(a.entrega)}</small><p>${rico(a.detalle)}</p>${(a.adjuntos||[]).map((n,i)=>bajar(a.id,`data-adj="${i}"`,n)).join('')}`;
+  const archivo=e=>e.archivo?bajar(a.id,`data-al="${x(low(e.usuario))}"`,e.archivo):'';
+  if(profe){
+    h+=`<details><summary>Entregas y corrección (${entregas.length})</summary>`+D.alumnos.filter(s=>s.curso===a.curso).map(s=>{
+      const e=entregas.find(e=>low(e.usuario)===s.usuario), n=nota(s.usuario)||{};
+      return `<form data-a="nota"><b>${x(s.nombre)}</b>: ${e?'entregó el '+x(e.fecha)+'<br>'+x(e.texto)+' '+archivo(e):'sin entregar'}<input type="hidden" name="id" value="${x(a.id)}"><input type="hidden" name="alumno" value="${x(s.usuario)}"><input name="nota" placeholder="Nota" value="${x(n.nota)}" required><input name="comentario" placeholder="Devolución" value="${x(n.comentario)}"><button>Guardar corrección</button></form>`}).join('')+'</details>';
+  }else{
+    const e=entregas[0], n=nota(e?.usuario||D.notas.find(n=>n.actividad_id===a.id)?.usuario||'');
+    h+=(e?`<p>✅ Entregado el ${x(e.fecha)}. ${x(e.texto)} ${archivo(e)}</p>`:'<p>⏳ Pendiente</p>')+(n?`<p><b>Corrección: ${x(n.nota)}</b> ${x(n.comentario)}</p>`:'')+
+    form('entrega',e?'Cambiar mi entrega':'Entregar actividad',`<input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Comentario (opcional)"></textarea><input type="file" name="archivo" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">`,'Enviar');
+  }
+  return h+'</article>';
+}
 function dibujar(){
   const profe=D.yo.rol==='profesor', admin=D.yo.rol==='admin';
   $('quien').textContent=D.yo.nombre+', '+(admin?'dirección':D.yo.rol);
-  let h='<button id="salir">Salir</button><h2>Avisos</h2>'+(D.avisos.map(a=>`<article><b>${x(a.fecha)}</b> ${x(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
-  if(profe||admin) h+=form('aviso','Publicar aviso',`<select name="curso">${op(admin?['todos',...new Set(D.avisos.map(a=>a.curso).filter(c=>c!=='todos'))]:D.yo.cursos,c=>c,c=>c)}</select>${admin?'<input name="otro" placeholder="Otro curso (opcional, ej. 3A)">':''}<textarea name="texto" placeholder="Aviso" required></textarea>`,'Publicar');
-  if(admin) h+='<h2>Cuentas pendientes</h2>'+(D.pendientes.map(p=>`<form data-a="aprobar"><b>${x(p.nombre)}</b> (${x(p.usuario)}), pide ser ${x(p.solicita||'alumno')}<input type="hidden" name="usuario" value="${x(p.usuario)}"><input name="curso" value="${x(p.curso)}" required><select name="rol"><option value="alumno">Alumno</option><option value="profesor" ${p.solicita==='profesor'?'selected':''}>Profesor</option></select><button>Aprobar</button><button name="no" value="1">Rechazar</button></form>`).join('')||'<p>No hay cuentas pendientes.</p>');
-  if(!admin) h+='<h2>Actividades</h2>'+(D.actividades.map(a=>{
-    const notas=D.notas.filter(n=>n.actividad_id===a.id).map(n=>`<div><b>${profe?x(nom(n.usuario)):'Tu nota'}: ${x(n.nota)}</b> ${x(n.comentario)}</div>`).join('');
-    const ent=D.entregas.filter(e=>e.actividad_id===a.id).map(e=>`<div>${x(profe?nom(e.usuario):'Entregaste')} (${x(e.fecha)}): ${x(e.texto)} ${e.archivo?`<button data-id="${x(a.id)}" data-al="${x(low(e.usuario))}">Descargar ${x(e.archivo)}</button>`:''}</div>`).join('');
-    return `<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<p>${x(a.detalle)}</p>Entrega: ${x(a.entrega)}${ent}${notas}</article>`+
-      (profe?'':`<form data-a="entrega"><input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Tu respuesta (opcional si adjuntás)"></textarea><label>Archivo (PDF, Word o foto, hasta 5 MB)<input type="file" name="archivo" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"></label><button>Entregar trabajo</button></form>`);
-  }).join('')||'<p>Todavía no hay actividades.</p>');
-  if(!admin&&!D.planilla) h+='<h2>Boletín</h2>'+(D.boletin.map(b=>`<article>${profe?x(nom(b.usuario))+', ':''}<b>${x(b.materia)}</b><br>1º: ${x(b.t1)} | 2º: ${x(b.t2)} | 3º: ${x(b.t3)}</article>`).join('')||'<p>Sin notas de boletín.</p>');
-  if(!profe&&!admin&&!D.planilla){
-    const n=e=>D.asistencia.filter(a=>a.estado===e).length;
-    h+=`<h2>Asistencia</h2><article>Presente: ${n('Presente')} | Ausente: ${n('Ausente')} | Tarde: ${n('Tarde')}</article>`;
-  }else if(profe){
-    const al=`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre)}</select>`;
-    h+=form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<textarea name="detalle" placeholder="Consigna o link"></textarea><label>Fecha de entrega<input name="entrega" type="date" required></label>`,'Publicar actividad');
-    h+=form('nota','Cargar nota',`<select name="id">${op(D.actividades,a=>a.id,a=>a.curso+' '+a.titulo)}</select>${al}${inp('nota','Nota')}${inp('comentario','Comentario','')}`,'Guardar nota');
-  }
-  h+=form('clave','Cambiar mi contraseña',inp('actual','Contraseña actual','type="password" required')+inp('nueva','Nueva (mínimo 8)','type="password" minlength="8" required'),'Cambiar contraseña');
-  if(D.planilla) h+='<h2>Mi boletín</h2>'+bol(D.planilla);
-  if(profe||admin){
-    const al=`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre+(a.planilla?' ✓':' (sin asignar)'))}</select>`;
-    h+=form('verboletin','Ver boletines',`<select name="destino" required><option value="">Elegí el alumno</option>${op(D.lista,n=>n,n=>n.replace('|',': '))}</select>`,'Ver')+'<div id="ver"></div>';
-    h+=form('vincular','Asignar boletín',al+`<select name="destino" required><option value="">Elegí el nombre en la planilla</option>${op(D.lista,n=>n,n=>n.replace('|',': '))}</select>`,'Asignar');
-  }
-  if(admin) h+=form('editar','Administrar usuarios',`<select name="usuario">${op(D.usuarios,a=>a.usuario,a=>a.nombre+', '+a.rol+', '+a.curso)}</select><select name="rol" required><option value="">Elegí el rol</option><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="rechazado">Bloquear</option></select>${inp('curso','Curso o cursos (ej. 2C, 6TOC)')}`,'Guardar cambios');
-  $('app').innerHTML=h;
-  $('salir').onclick=()=>location.reload();
-  document.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>pedir({accion:'archivo',id:b.dataset.id,alumno:b.dataset.al}));
+  const s={}, nombres=op(D.lista,n=>n,n=>n.replace('|',': '));
+  s.Inicio=(profe||admin?form('aviso','Publicar aviso',`<select name="curso">${op(admin?['todos',...new Set(D.usuarios.flatMap(u=>u.curso.split(',').map(c=>c.trim())).filter(Boolean))]:D.yo.cursos,c=>c,c=>c)}</select><div class="barra"><button type="button" data-m="**">Negrita</button><button type="button" data-m="*">Cursiva</button><button type="button" data-l="# ">Título grande</button><button type="button" data-l="- ">Lista</button></div><textarea name="texto" rows="5" placeholder="Aviso" required></textarea>`,'Publicar'):'')+
+    ([...D.avisos].reverse().map(a=>`<article><small>${x(a.autor||'Colegio')}, ${x(a.fecha)}, para ${x(a.curso)}</small><br>${rico(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
+  if(!admin) s.Actividades=(profe?form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<textarea name="detalle" placeholder="Consigna"></textarea><label>Fecha de entrega<input name="entrega" type="date" required></label><label>Archivos (hasta 5, 10 MB en total)<input type="file" name="archivos" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png"></label>`,'Publicar actividad'):'')+
+    ([...D.actividades].reverse().map(a=>tarjeta(a,profe)).join('')||'<p>Todavía no hay actividades.</p>');
+  s['Boletín']=profe||admin?`<form data-a="verboletin"><select name="destino" required><option value="">Elegí el alumno</option>${nombres}</select><button>Ver boletín</button></form><div id="ver"></div>`:(D.planilla?bol(D.planilla,D.yo.nombre):'<p>Tu boletín todavía no está asignado.</p>');
+  if(profe||admin) s['Gestión']=form('vincular','Asignar boletín a una cuenta',`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre+(a.planilla?' ✓':''))}</select><select name="destino" required><option value="">Nombre en la planilla</option>${nombres}</select>`,'Asignar')+
+    (admin?form('editar','Administrar usuarios',`<select name="usuario">${op(D.usuarios,a=>a.usuario,a=>a.nombre+', '+a.rol+', '+a.curso)}</select><select name="rol" required><option value="">Elegí el rol</option><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="rechazado">Bloquear</option></select>${inp('curso','Cursos (ej. 2C, 6TOC)')}`,'Guardar')+
+      `<h2>Cuentas pendientes (${D.pendientes.length})</h2>`+D.pendientes.map(p=>`<form data-a="aprobar"><b>${x(p.nombre)}</b> (${x(p.usuario)}), pide ser ${x(p.solicita||'alumno')}<input type="hidden" name="usuario" value="${x(p.usuario)}"><input name="curso" value="${x(p.curso)}" required><select name="rol"><option value="alumno">Alumno</option><option value="profesor" ${p.solicita==='profesor'?'selected':''}>Profesor</option></select><button>Aprobar</button><button name="no" value="1">Rechazar</button></form>`).join(''):'');
+  s['Mi cuenta']=form('clave','Cambiar mi contraseña',inp('actual','Contraseña actual','type="password" required')+inp('nueva','Nueva (mínimo 8)','type="password" minlength="8" required'),'Cambiar')+'<button id="salir">Salir</button>';
+  if(!s[tab]) tab='Inicio';
+  $('app').innerHTML='<nav>'+Object.keys(s).map(t=>`<button type="button" data-tab="${t}" class="${t===tab?'on':''}">${t}</button>`).join('')+'</nav>'+`<h2>${tab}</h2>`+s[tab];
+  ojos(); activarPdf();
+  $('estado').scrollIntoView?.({block:'nearest'});
 }
+function ojos(){
+  document.querySelectorAll('input[type=password]:not([data-ojo])').forEach(i=>{
+    i.dataset.ojo=1;
+    const l=document.createElement('label'); l.className='ojo'; l.innerHTML='<input type="checkbox"> 👁 Ver contraseña';
+    l.firstChild.onchange=e=>i.type=e.target.checked?'text':'password';
+    i.after(l);
+  });
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const d=b.dataset;
+  if(b.id==='salir'){try{sessionStorage.clear()}catch(e){} location.reload()}
+  else if(d.tab){tab=d.tab; try{sessionStorage.setItem('tab',tab)}catch(e){} $('estado').textContent=''; dibujar()}
+  else if(d.id) pedir({accion:'archivo',id:d.id,adj:d.adj,alumno:d.al});
+  else if(d.m||d.l){
+    const t=b.form.texto, i=t.selectionStart, f=t.selectionEnd, sel=t.value.slice(i,f)||'texto';
+    t.setRangeText(d.m?d.m+sel+d.m:(i&&t.value[i-1]!=='\n'?'\n':'')+d.l+sel,i,f,'end'); t.focus();
+  }
+});
+const leerArchivo=a=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok({nombre:a.name,base64:r.result.split(',')[1]});r.readAsDataURL(a)});
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   const f=e.target, b=e.submitter||f.querySelector('button');
-  const p={accion:f.dataset.a||'ingresar',...Object.fromEntries(new FormData(f))};
-  if(b.name==='no'){p.accion='rechazar'}
-  if(p.otro) p.curso=p.otro.trim().toUpperCase();
-  const a=p.archivo; delete p.archivo;
-  if(a&&a.size){
-    if(a.size>5*1024*1024) return $('estado').textContent='El archivo supera los 5 MB.';
-    p.nombre=a.name;
-    p.base64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(a)});
-  }
+  const datos=new FormData(f), p={accion:f.dataset.a||'ingresar',...Object.fromEntries(datos)};
+  if(b.name==='no') p.accion='rechazar';
+  const elegidos=[...datos.getAll('archivo'),...datos.getAll('archivos')].filter(a=>a&&a.size);
+  delete p.archivo; delete p.archivos;
+  if(elegidos.reduce((t,a)=>t+a.size,0)>(p.accion==='entrega'?5:10)*1024*1024) return $('estado').textContent='Los archivos son demasiado pesados.';
   b.disabled=true;
+  const listos=await Promise.all(elegidos.map(leerArchivo));
+  if(p.accion==='entrega') Object.assign(p,listos[0]); else if(listos.length) p.archivos=listos;
   await pedir(p);
   b.disabled=false;
 });
+ojos();
+try{token=sessionStorage.getItem('t')||undefined}catch(e){}
+if(token) pedir({accion:'ver'});
 </script></body></html>
