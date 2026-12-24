@@ -18,7 +18,7 @@ button:disabled{opacity:.5}
 #estado{font-weight:700;border-left:4px solid var(--y);padding-left:8px}#estado:empty{display:none}
 </style></head><body>
 <header><img src="logo.png" alt="Escudo del Colegio San Nicolás"><h1><span>Colegio</span> San Nicolás</h1><p id="quien">Ingresá con tu usuario</p></header>
-<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><details id="alta"><summary>Crear mi cuenta</summary><form data-a="registro"><input name="nombre" placeholder="Nombre y apellido" required><input name="curso" placeholder="Curso (ej. 3A)" required><input name="usuario" placeholder="Elegí un usuario (ej. ana.perez)" required><input name="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required><button>Crear cuenta</button></form></details><p id="estado" role="status"></p><div id="app"></div></main>
+<main><form id="login"><input name="usuario" placeholder="Usuario" autocomplete="username" required><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required><button>Ingresar</button></form><details id="alta"><summary>Crear mi cuenta</summary><form data-a="registro"><input name="nombre" placeholder="Nombre y apellido" required><input name="curso" placeholder="Curso (ej. 3A)" required><input name="email" type="email" placeholder="Tu correo electrónico" required><input name="usuario" placeholder="Elegí un usuario (ej. ana.perez)" required><input name="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required><button>Crear cuenta</button></form></details><p id="estado" role="status"></p><div id="app"></div></main>
 <script>
 const API='https://script.google.com/macros/s/AKfycbzr9v2YvWfc-azD9xZzUTIq4C7Gm4TfcOe-NSvEg_1m8BGc2c0qcy57NHJJvpkpHtQz/exec';
 let token, D;
@@ -36,7 +36,7 @@ async function pedir(p){
       l.href='data:application/octet-stream;base64,'+r.base64; l.download=r.nombre; l.click();
       return $('estado').textContent='';
     }
-    D=r; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':'Guardado';
+    D=r; token=r.token; $('estado').textContent=['ver','ingresar'].includes(p.accion)?'':(r.mensaje||'Guardado');
     $('login').hidden=true; $('alta').hidden=true; $('login').reset(); dibujar();
   }catch(e){$('estado').textContent='No se pudo conectar. Probá de nuevo.'}
 }
