@@ -154,5 +154,5 @@ document.addEventListener('submit',async e=>{
 });
 ojos();
 try{token=sessionStorage.getItem('t')||undefined}catch(e){}
-if(token) pedir({accion:'ver'});
+if(token){ const ver=m=>['login','alta','rec'].forEach(i=>$(i).hidden=!m); ver(false); pedir({accion:'ver'}).then(()=>{if(!D) ver(true)}) }
 </script></body></html>
