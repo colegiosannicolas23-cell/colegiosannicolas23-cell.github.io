@@ -64,18 +64,35 @@ const bajar=(id,extra,n)=>`<button type="button" class="sec" data-id="${x(id)}" 
 function tarjeta(a,profe){
   const nota=u=>D.notas.find(n=>n.actividad_id===a.id&&low(n.usuario)===low(u));
   const entregas=D.entregas.filter(e=>e.actividad_id===a.id);
-  let h=`<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<br><small>Entrega: ${x(a.entrega)}</small><p>${rico(a.detalle)}</p>${(a.adjuntos||[]).map((n,i)=>bajar(a.id,`data-adj="${i}"`,n)).join('')}`;
+  let h=`<article><b>${x(a.materia)}: ${x(a.titulo)}</b> (${x(a.curso)})<br><small>${x(a.tipo||'Tarea')}${a.tipo==='Material'?'':': '+x(a.entrega)}</small><p>${rico(a.detalle)}</p>${(a.adjuntos||[]).map((n,i)=>bajar(a.id,`data-adj="${i}"`,n)).join('')}`;
   const archivo=e=>e.archivo?bajar(a.id,`data-al="${x(low(e.usuario))}"`,e.archivo):'';
+  if(a.tipo==='Material') return h+'</article>';
   if(profe){
     h+=`<details><summary>Entregas y corrección (${entregas.length})</summary>`+D.alumnos.filter(s=>s.curso===a.curso).map(s=>{
       const e=entregas.find(e=>low(e.usuario)===s.usuario), n=nota(s.usuario)||{};
       return `<form data-a="nota"><b>${x(s.nombre)}</b>: ${e?'entregó el '+x(e.fecha)+'<br>'+x(e.texto)+' '+archivo(e):'sin entregar'}<input type="hidden" name="id" value="${x(a.id)}"><input type="hidden" name="alumno" value="${x(s.usuario)}"><input name="nota" placeholder="Nota" value="${x(n.nota)}" required><input name="comentario" placeholder="Devolución" value="${x(n.comentario)}"><button>Guardar corrección</button></form>`}).join('')+'</details>';
   }else{
     const e=entregas[0], n=nota(e?.usuario||D.notas.find(n=>n.actividad_id===a.id)?.usuario||'');
+    if(a.tipo==='Examen') return h+(n?`<p><b>Nota: ${x(n.nota)}</b> ${x(n.comentario)}</p>`:'')+'</article>';
     h+=(e?`<p>✅ Entregado el ${x(e.fecha)}. ${x(e.texto)} ${archivo(e)}</p>`:'<p>⏳ Pendiente</p>')+(n?`<p><b>Corrección: ${x(n.nota)}</b> ${x(n.comentario)}</p>`:'')+
     form('entrega',e?'Cambiar mi entrega':'Entregar actividad',`<input type="hidden" name="id" value="${x(a.id)}"><textarea name="texto" placeholder="Comentario (opcional)"></textarea><input type="file" name="archivo" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">`,'Enviar');
   }
   return h+'</article>';
+}
+const lista=(l,profe)=>l.map(a=>tarjeta(a,profe)).join('')||'<p>No hay nada todavía.</p>';
+const dia=a=>{const p=String(a.entrega).split(/[\/-]/).map(Number);return p[0]>31?new Date(p[0],p[1]-1,p[2]):new Date(p[2],p[1]-1,p[0])};
+const hoy=()=>new Date(new Date().setHours(0,0,0,0));
+const grupo=a=>a.tipo==='Material'?'':a.tipo==='Examen'?'Exámenes':D.entregas.some(e=>e.actividad_id===a.id)?'Entregadas':dia(a)<hoy()?'Atrasadas':'Pendientes';
+let mes=0;
+function calendario(){
+  const h=hoy(), m=new Date(h.getFullYear(),h.getMonth()+mes,1), total=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+  const delMes=D.actividades.filter(a=>a.tipo!=='Material'&&dia(a).getMonth()===m.getMonth()&&dia(a).getFullYear()===m.getFullYear()).sort((a,b)=>dia(a)-dia(b));
+  let c='<td></td>'.repeat((m.getDay()+6)%7);
+  for(let n=1;n<=total;n++){
+    const marcas=delMes.filter(a=>dia(a).getDate()===n).map(a=>a.tipo==='Examen'?'📝':'📌').join('');
+    c+=`<td>${n}<br>${marcas}</td>`; if((n+(m.getDay()+6)%7)%7===0) c+='</tr><tr>';
+  }
+  return `<div class="barra"><button type="button" data-mes="-1">◀</button><button type="button" data-mes="1">▶</button> <b>${m.toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</b></div><table><tr>${['Lu','Ma','Mi','Ju','Vi','Sá','Do'].map(d=>`<th>${d}</th>`).join('')}</tr><tr>${c}</tr></table><p>📌 Tarea, 📝 Examen</p>`+delMes.map(a=>`<article>${dia(a).getDate()}: ${a.tipo==='Examen'?'📝':'📌'} <b>${x(a.materia)}</b>, ${x(a.titulo)} (${x(a.curso)})</article>`).join('');
 }
 function dibujar(){
   const profe=D.yo.rol==='profesor', admin=D.yo.rol==='admin';
@@ -83,8 +100,13 @@ function dibujar(){
   const s={}, nombres=op(D.lista,n=>n,n=>n.replace('|',': '));
   s.Inicio=(profe||admin?form('aviso','Publicar aviso',`<select name="curso">${op(admin?['todos',...new Set(D.usuarios.flatMap(u=>u.curso.split(',').map(c=>c.trim())).filter(Boolean))]:D.yo.cursos,c=>c,c=>c)}</select><div class="barra"><button type="button" data-m="**">Negrita</button><button type="button" data-m="*">Cursiva</button><button type="button" data-l="# ">Título grande</button><button type="button" data-l="- ">Lista</button></div><textarea name="texto" rows="5" placeholder="Aviso" required></textarea>`,'Publicar'):'')+
     ([...D.avisos].reverse().map(a=>`<article><small>${x(a.autor||'Colegio')}, ${x(a.fecha)}, para ${x(a.curso)}</small><br>${rico(a.texto)}</article>`).join('')||'<p>No hay avisos.</p>');
-  if(!admin) s.Actividades=(profe?form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<textarea name="detalle" placeholder="Consigna"></textarea><label>Fecha de entrega<input name="entrega" type="date" required></label><label>Archivos (hasta 5, 10 MB en total)<input type="file" name="archivos" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png"></label>`,'Publicar actividad'):'')+
-    ([...D.actividades].reverse().map(a=>tarjeta(a,profe)).join('')||'<p>Todavía no hay actividades.</p>');
+  if(!admin) s.Actividades=(profe?form('actividad','Nueva actividad',`<select name="curso">${op(D.yo.cursos,c=>c,c=>c)}</select>${inp('materia','Materia')}${inp('titulo','Título')}<select name="tipo"><option>Tarea</option><option>Examen</option><option>Material</option></select><textarea name="detalle" placeholder="Consigna"></textarea><label>Fecha de entrega o examen (el material no lleva)<input name="entrega" type="date"></label><label>Archivos (hasta 5, 10 MB en total)<input type="file" name="archivos" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png"></label>`,'Publicar actividad'):'')+
+    (profe?lista(D.actividades.filter(a=>a.tipo!=='Material').reverse(),profe):['Atrasadas','Pendientes','Exámenes','Entregadas'].map(g=>{const l=D.actividades.filter(a=>grupo(a)===g).sort((a,b)=>dia(a)-dia(b));return l.length?`<h3>${g} (${l.length})</h3>`+lista(l,profe):''}).join('')||'<p>No hay actividades.</p>');
+  if(!admin){
+    const porMateria=D.actividades.filter(a=>a.tipo==='Material').sort((a,b)=>a.materia.localeCompare(b.materia));
+    s.Material=[...new Set(porMateria.map(a=>a.materia))].map(m=>`<h3>${x(m)}</h3>`+lista(porMateria.filter(a=>a.materia===m),profe)).join('')||'<p>Todavía no hay material. Se sube desde Actividades, eligiendo el tipo Material.</p>';
+    s.Calendario=calendario();
+  }
   s['Boletín']=profe||admin?`<form data-a="verboletin"><select name="destino" required><option value="">Elegí el alumno</option>${nombres}</select><button>Ver boletín</button></form><div id="ver"></div>`:(D.planilla?bol(D.planilla,D.yo.nombre):'<p>Tu boletín todavía no está asignado.</p>');
   if(profe||admin) s['Gestión']=form('vincular','Asignar boletín a una cuenta',`<select name="alumno">${op(D.alumnos,a=>a.usuario,a=>a.curso+' '+a.nombre+(a.planilla?' ✓':''))}</select><select name="destino" required><option value="">Nombre en la planilla</option>${nombres}</select>`,'Asignar')+
     (admin?form('editar','Administrar usuarios',`<select name="usuario">${op(D.usuarios,a=>a.usuario,a=>a.nombre+', '+a.rol+', '+a.curso)}</select><select name="rol" required><option value="">Elegí el rol</option><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="rechazado">Bloquear</option></select>${inp('curso','Cursos (ej. 2C, 6TOC)')}`,'Guardar')+
@@ -107,6 +129,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
   const d=b.dataset;
   if(b.id==='salir'){try{sessionStorage.clear()}catch(e){} location.reload()}
+  else if(d.mes){mes+=Number(d.mes); dibujar()}
   else if(d.tab){tab=d.tab; try{sessionStorage.setItem('tab',tab)}catch(e){} $('estado').textContent=''; dibujar()}
   else if(d.id) pedir({accion:'archivo',id:d.id,adj:d.adj,alumno:d.al});
   else if(d.m||d.l){
